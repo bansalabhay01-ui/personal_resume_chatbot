@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Abhay Bansal — AI Portfolio & Resume Chatbot</title>
+    <meta name="description" content="AI-powered portfolio chatbot that answers HR questions based on the uploaded resume. Built by Abhay Bansal.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- Hero Section -->
+    <header id="hero" class="hero">
+        <div class="hero-content">
+            <div class="hero-badge">🤖 AI-Powered Resume Assistant</div>
+            <h1 class="hero-title">Hi, I'm <span class="gradient-text">Abhay Bansal</span></h1>
+            <p class="hero-subtitle">Upload a resume and let AI answer your questions about the candidate — built for HR recruiters who value speed.</p>
+            <a href="#app-section" class="hero-cta">Get Started ↓</a>
+        </div>
+        <div class="hero-glow"></div>
+    </header>
+
+    <!-- Main App Section -->
+    <main id="app-section" class="app-section">
+        <div class="app-container">
+
+            <!-- Upload Panel -->
+            <section id="upload-panel" class="panel upload-panel">
+                <div class="panel-header">
+                    <div class="panel-icon">📄</div>
+                    <h2>Upload Resume</h2>
+                    <p>Drop a PDF or DOCX file to get started</p>
+                </div>
+
+                <div id="drop-zone" class="drop-zone">
+                    <div class="drop-zone-content">
+                        <div class="upload-icon">
+                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="17 8 12 3 7 8"/>
+                                <line x1="12" y1="3" x2="12" y2="15"/>
+                            </svg>
+                        </div>
+                        <p class="drop-text">Drag & drop your resume here</p>
+                        <p class="drop-subtext">or</p>
+                        <label for="file-input" class="browse-btn">Browse Files</label>
+                        <input type="file" id="file-input" accept=".pdf,.docx" hidden>
+                        <p class="file-types">Supports PDF, DOCX</p>
+                    </div>
+                </div>
+
+                <div id="upload-status" class="upload-status hidden">
+                    <div class="status-icon">✅</div>
+                    <div class="status-info">
+                        <span id="uploaded-filename" class="filename"></span>
+                        <span class="status-text">Ready for questions</span>
+                    </div>
+                    <button id="clear-btn" class="clear-btn" title="Remove resume">✕</button>
+                </div>
+            </section>
+
+            <!-- Chat Panel -->
+            <section id="chat-panel" class="panel chat-panel">
+                <div class="panel-header">
+                    <div class="panel-icon">💬</div>
+                    <h2>Ask About the Candidate</h2>
+                    <p>AI answers only from the resume</p>
+                </div>
+
+                <div id="chat-messages" class="chat-messages">
+                    <div class="message bot-message">
+                        <div class="message-avatar">🤖</div>
+                        <div class="message-bubble">
+                            <p>Hello! I'm your AI resume assistant. Upload a resume and ask me anything about the candidate — skills, experience, education, projects, and more.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <form id="chat-form" class="chat-input-area">
+                    <input type="text" id="chat-input" placeholder="Ask about skills, experience, projects..." autocomplete="off" disabled>
+                    <button type="submit" id="send-btn" disabled>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="22" y1="2" x2="11" y2="13"/>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                        </svg>
+                    </button>
+                </form>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>Built with ❤️ by Abhay Bansal — Powered by Groq AI</p>
+    </footer>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
