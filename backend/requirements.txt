@@ -1,7 +1,7 @@
-fastapi
-uvicorn
-python-dotenv
-groq
-pypdf
-python-docx
-python-multipart
+fastapi<1
+uvicorn<1
+python-dotenv<2
+groq<2
+pypdf<7
+python-docx<2
+python-multipart<1
