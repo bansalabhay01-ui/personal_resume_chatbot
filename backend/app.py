@@ -142,7 +142,9 @@ async def chat(request: Request):
     if len(user_message) > MAX_MESSAGE_CHARS:
         return JSONResponse({"error": f"Please keep your question under {MAX_MESSAGE_CHARS} characters."}, status_code=400)
     if not resume_text:
-        return JSONResponse({"error": "No resume found. Please refresh the page and upload it again."}, status_code=400)
+        # Sent as a normal answer, so it also shows on older copies of the page saved by a browser
+        notice = json.dumps({"token": "No resume found. Please refresh this page and upload the resume again."})
+        return StreamingResponse(iter([f"data: {notice}\n\n", "data: [DONE]\n\n"]), media_type="text/event-stream")
     if len(resume_text) > MAX_RESUME_CHARS:
         return JSONResponse({"error": "The resume text is too long."}, status_code=400)
 
