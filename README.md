@@ -37,6 +37,8 @@ sequenceDiagram
 
 **Answers are safe to show.** The AI replies in Markdown. [marked](https://github.com/markedjs/marked) turns it into HTML and [DOMPurify](https://github.com/cure53/DOMPurify) removes anything unsafe, so nothing in a resume can run as code on the page.
 
+**It copes with Groq's free limits.** Each model has its own daily limit on the free plan. When the main model reaches it, a smaller one (gpt-oss-20b) steps in. Answers about the public sample resume are reused, but nothing about uploaded resumes is ever kept.
+
 ## Tech
 
 Python, FastAPI, Groq API, pypdf, python-docx, HTML, CSS and JavaScript. Hosted on Render.
@@ -79,6 +81,7 @@ pytest
 
 - Files up to 5 MB and questions up to 1,000 characters
 - Scanned resumes can't be read, because they are pictures without text
+- The live demo runs on Groq's free plan, so it can run out of questions on a busy day
 - AI answers can still be wrong, so check anything important in the resume itself
 
 ## Project structure

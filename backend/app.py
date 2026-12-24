@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
-from groq import Groq, RateLimitError
+from groq import APIError, Groq, RateLimitError
 from pypdf import PdfReader
 from docx import Document
 import json
@@ -32,10 +32,19 @@ if not api_key:
     raise ValueError("GROQ_API_KEY not found. Set it in .env locally or as an environment variable on your hosting platform.")
 
 client = Groq(api_key=api_key)
-model = "openai/gpt-oss-120b"
+
+# Groq's free plan has a daily limit for each model, so the smaller model steps in
+# when the main one has reached its limit
+MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
 
 # frontend directory is sibling to backend/
 FRONTEND_DIR = ROOT_DIR / "frontend"
+
+# Answers about the public sample resume are reused to save the daily limit.
+# Nothing about resumes that visitors upload is ever kept.
+SAMPLE_RESUME = (FRONTEND_DIR / "sample_resume.txt").read_text(encoding="utf-8").strip()
+sample_answers = {}
+MAX_SAMPLE_ANSWERS = 200
 
 
 class FreshStaticFiles(StaticFiles):
@@ -63,7 +72,7 @@ STRICT RULES:
 1. ONLY answer questions that can be answered from the resume provided below.
 2. If a question is NOT related to the resume or the candidate, politely refuse.
    Say: "I can only answer questions about the candidate's resume. Please ask something related to their skills, experience, education, or projects."
-3. Do NOT make up or infer information that is not explicitly in the resume. For a team project, say only what the resume says the candidate did.
+3. Do NOT make up or infer information that is not explicitly in the resume, such as dates, numbers or names. If a question is about the candidate but the resume does not give the answer, say that the resume does not mention it. For a team project, say only what the resume says the candidate did.
 4. Be professional, concise, and helpful — remember, HR recruiters are asking.
 5. Keep answers under 120 words unless the user asks for more detail. Use bullet points where appropriate, and do not use tables.
 6. If the resume has not been uploaded yet, say: "No resume has been uploaded yet. Please upload a resume first."
@@ -141,6 +150,35 @@ def error_event(message: str) -> str:
     return f"data: {json.dumps({'error': message})}\n\n"
 
 
+def token_event(text: str) -> str:
+    return f"data: {json.dumps({'token': text})}\n\n"
+
+
+def limit_message(error: RateLimitError) -> str:
+    """Tell a short busy moment apart from the daily limit, using the wait time Groq sends."""
+    wait = error.response.headers.get("retry-after", "0")
+    if wait.replace(".", "", 1).isdigit() and float(wait) > 120:
+        return "The demo has reached its free AI limit for today. Please come back tomorrow."
+    return "Too many people are using the demo right now. Please try again in a minute."
+
+
+def start_answer(messages: list):
+    """Ask the main model first, and the next one if it is at its limit or not working."""
+    for name in MODELS:
+        is_last = name == MODELS[-1]
+        try:
+            return client.with_options(max_retries=2 if is_last else 0).chat.completions.create(
+                model=name,
+                messages=messages,
+                temperature=0,  # facts from a resume should not vary between answers
+                max_tokens=1024,
+                stream=True
+            )
+        except APIError:
+            if is_last:
+                raise
+
+
 def clean_history(raw) -> list:
     """Keep only the last few real chat messages from what the browser sent."""
     history = []
@@ -168,33 +206,36 @@ async def chat(request: Request):
         return JSONResponse({"error": f"Please keep your question under {MAX_MESSAGE_CHARS} characters."}, status_code=400)
     if not resume_text:
         # Sent as a normal answer, so it also shows on older copies of the page saved by a browser
-        notice = json.dumps({"token": "No resume found. Please refresh this page and upload the resume again."})
-        return StreamingResponse(iter([f"data: {notice}\n\n", "data: [DONE]\n\n"]), media_type="text/event-stream")
+        notice = token_event("No resume found. Please refresh this page and upload the resume again.")
+        return StreamingResponse(iter([notice, "data: [DONE]\n\n"]), media_type="text/event-stream")
     if len(resume_text) > MAX_RESUME_CHARS:
         return JSONResponse({"error": "The resume text is too long."}, status_code=400)
 
-    system_content = SYSTEM_PROMPT.format(resume_text=resume_text)
+    history = clean_history(body.get("history"))
+    can_reuse = resume_text == SAMPLE_RESUME and not history
+    question = user_message.lower()
+
+    if can_reuse and question in sample_answers:
+        saved = [token_event(sample_answers[question]), "data: [DONE]\n\n"]
+        return StreamingResponse(iter(saved), media_type="text/event-stream")
 
     messages = [
-        {"role": "system", "content": system_content},
-        *clean_history(body.get("history")),
+        {"role": "system", "content": SYSTEM_PROMPT.format(resume_text=resume_text)},
+        *history,
         {"role": "user", "content": user_message}
     ]
 
     def generate():
+        answer = ""
         try:
-            stream = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=0,  # facts from a resume should not vary between answers
-                max_tokens=1024,
-                stream=True
-            )
-            for chunk in stream:
+            for chunk in start_answer(messages):
                 if chunk.choices and chunk.choices[0].delta.content:
-                    yield f"data: {json.dumps({'token': chunk.choices[0].delta.content})}\n\n"
-        except RateLimitError:
-            yield error_event("Too many people are using the demo right now. Please try again in a minute.")
+                    answer += chunk.choices[0].delta.content
+                    yield token_event(chunk.choices[0].delta.content)
+            if can_reuse and answer and len(sample_answers) < MAX_SAMPLE_ANSWERS:
+                sample_answers[question] = answer
+        except RateLimitError as e:
+            yield error_event(limit_message(e))
         except Exception as e:
             print(f"Chat error: {e}", file=sys.stderr)
             yield error_event("The AI service did not respond. Please try again.")
