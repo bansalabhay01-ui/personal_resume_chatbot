@@ -5,10 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Abhay Bansal — AI Portfolio & Resume Chatbot</title>
     <meta name="description" content="AI-powered portfolio chatbot that answers HR questions based on the uploaded resume. Built by Abhay Bansal.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="AI Resume Chatbot by Abhay Bansal">
+    <meta property="og:description" content="Upload a resume, ask about the candidate, and get answers taken only from that resume.">
+    <meta property="og:url" content="https://resume-ai-chatbot-e39p.onrender.com/">
+    <meta property="og:image" content="https://resume-ai-chatbot-e39p.onrender.com/static/preview.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
     <!-- Hero Section -->
@@ -34,6 +41,7 @@
                     <p>Drop a PDF or DOCX file to get started</p>
                 </div>
 
+                <div id="upload-area">
                 <div id="drop-zone" class="drop-zone">
                     <div class="drop-zone-content">
                         <div class="upload-icon">
@@ -46,9 +54,11 @@
                         <p class="drop-text">Drag & drop your resume here</p>
                         <p class="drop-subtext">or</p>
                         <label for="file-input" class="browse-btn">Browse Files</label>
-                        <input type="file" id="file-input" accept=".pdf,.docx" hidden>
+                        <input type="file" id="file-input" class="visually-hidden" accept=".pdf,.docx">
                         <p class="file-types">Supports PDF, DOCX</p>
                     </div>
+                </div>
+                <button type="button" id="sample-btn" class="sample-btn">No resume handy? Try Abhay's</button>
                 </div>
 
                 <div id="upload-status" class="upload-status hidden">
@@ -57,8 +67,10 @@
                         <span id="uploaded-filename" class="filename"></span>
                         <span class="status-text">Ready for questions</span>
                     </div>
-                    <button id="clear-btn" class="clear-btn" title="Remove resume">✕</button>
+                    <button type="button" id="clear-btn" class="clear-btn" title="Remove resume" aria-label="Remove resume">✕</button>
                 </div>
+
+                <p class="privacy-note">🔒 Resumes are not saved on this server. The text is sent to Groq's AI only to answer your questions.</p>
             </section>
 
             <!-- Chat Panel -->
@@ -69,7 +81,7 @@
                     <p>AI answers only from the resume</p>
                 </div>
 
-                <div id="chat-messages" class="chat-messages">
+                <div id="chat-messages" class="chat-messages" role="log" aria-live="polite">
                     <div class="message bot-message">
                         <div class="message-avatar">🤖</div>
                         <div class="message-bubble">
@@ -78,9 +90,15 @@
                     </div>
                 </div>
 
+                <div id="suggestions" class="suggestions hidden">
+                    <button type="button">What are the top skills?</button>
+                    <button type="button">Summarise the projects</button>
+                    <button type="button">Any GenAI experience?</button>
+                </div>
+
                 <form id="chat-form" class="chat-input-area">
-                    <input type="text" id="chat-input" placeholder="Ask about skills, experience, projects..." autocomplete="off" maxlength="1000" disabled>
-                    <button type="submit" id="send-btn" disabled>
+                    <input type="text" id="chat-input" placeholder="Ask a question..." aria-label="Your question" autocomplete="off" maxlength="1000" disabled>
+                    <button type="submit" id="send-btn" aria-label="Send question" disabled>
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="22" y1="2" x2="11" y2="13"/>
                             <polygon points="22 2 15 22 11 13 2 9 22 2"/>
@@ -95,8 +113,15 @@
     <!-- Footer -->
     <footer class="footer">
         <p>Built with ❤️ by Abhay Bansal — Powered by Groq AI</p>
+        <p class="footer-links">
+            <a href="https://www.linkedin.com/in/abhay-bansal-47aa7835a/" target="_blank" rel="noopener">LinkedIn</a>
+            <a href="https://github.com/bansalabhay01-ui/personal_resume_chatbot" target="_blank" rel="noopener">Source code</a>
+        </p>
     </footer>
 
-    <script src="/static/script.js?v=2"></script>
+    <!-- marked turns the AI's Markdown into HTML, and DOMPurify removes anything unsafe from it -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@18.4.4/lib/marked.umd.js" integrity="sha384-jNEnTuqSGgoM4cVRjeXME34uTqvv20hwdAqBzDjqmbTZwzOIJeKLFnuBpgC8yIYU" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js" integrity="sha384-Zde7GXYEqivtf6MDEdlJYlSvFw8HvMuFNe97MxA/ZaALvsMNSB/+vUheqcIZyTlL" crossorigin="anonymous"></script>
+    <script src="/static/script.js?v=3"></script>
 </body>
 </html>
