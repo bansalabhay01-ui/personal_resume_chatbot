@@ -8,7 +8,9 @@ const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 const sendBtn = document.getElementById("send-btn");
 
-let resumeUploaded = false;
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB, same limit as the server
+
+let resumeText = ""; // kept only in this browser tab and sent with each question
 let isStreaming = false;
 
 // ===== Upload Logic =====
@@ -37,19 +39,24 @@ fileInput.addEventListener("change", () => {
 });
 
 clearBtn.addEventListener("click", () => {
-    resumeUploaded = false;
+    resumeText = "";
     uploadStatus.classList.add("hidden");
     dropZone.classList.remove("hidden");
     chatInput.disabled = true;
     sendBtn.disabled = true;
-    fileInput.value = "";
     addBotMessage("Resume removed. Please upload a new one to continue.");
 });
 
 async function uploadFile(file) {
+    fileInput.value = ""; // lets the same file be picked again after an error
+
     const ext = file.name.split(".").pop().toLowerCase();
     if (!["pdf", "docx"].includes(ext)) {
         addBotMessage("⚠️ Only PDF and DOCX files are supported. Please try again.");
+        return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+        addBotMessage("⚠️ This file is too large. The limit is 5 MB.");
         return;
     }
 
@@ -69,7 +76,7 @@ async function uploadFile(file) {
             return;
         }
 
-        resumeUploaded = true;
+        resumeText = data.resume_text;
         uploadedFilename.textContent = data.filename;
         uploadStatus.classList.remove("hidden");
         chatInput.disabled = false;
@@ -78,7 +85,7 @@ async function uploadFile(file) {
 
         addBotMessage("✅ Resume uploaded! Ask me anything about the candidate — skills, experience, education, projects, etc.");
     } catch (err) {
-        addBotMessage("❌ Network error. Make sure the server is running.");
+        addBotMessage("❌ Could not reach the server. Please try again in a minute.");
         dropZone.classList.remove("hidden");
     }
 }
@@ -88,7 +95,7 @@ async function uploadFile(file) {
 chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const msg = chatInput.value.trim();
-    if (!msg || isStreaming || !resumeUploaded) return;
+    if (!msg || isStreaming || !resumeText) return;
     sendMessage(msg);
 });
 
@@ -119,18 +126,21 @@ async function sendMessage(message) {
         const res = await fetch("/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message })
+            body: JSON.stringify({ message, resume_text: resumeText })
         });
 
         if (!res.ok) {
-            bubble.innerHTML = "<p>❌ Something went wrong. Please try again.</p>";
+            const data = await res.json().catch(() => ({}));
+            bubble.innerHTML = `<p>❌ ${escapeHtml(data.error || "Something went wrong. Please try again.")}</p>`;
             finishStreaming();
             return;
         }
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
+        let buffer = "";
         let fullText = "";
+        let errorText = "";
         bubble.innerHTML = "<p></p>";
         const textEl = bubble.querySelector("p");
 
@@ -138,8 +148,10 @@ async function sendMessage(message) {
             const { done, value } = await reader.read();
             if (done) break;
 
-            const chunk = decoder.decode(value, { stream: true });
-            const lines = chunk.split("\n");
+            // A chunk can end in the middle of a line, so keep the unfinished part for the next one
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop();
 
             for (const line of lines) {
                 if (!line.startsWith("data: ")) continue;
@@ -153,15 +165,20 @@ async function sendMessage(message) {
                         textEl.innerHTML = formatText(fullText);
                         scrollToBottom();
                     }
+                    if (parsed.error) errorText = parsed.error;
                 } catch (_) {}
             }
         }
 
-        if (!fullText.trim()) {
+        if (errorText) {
+            const partial = fullText ? formatText(fullText) + "<br>" : "";
+            textEl.innerHTML = `${partial}⚠️ ${escapeHtml(errorText)}`;
+            scrollToBottom();
+        } else if (!fullText.trim()) {
             bubble.innerHTML = "<p>🤔 No response received. Try asking again.</p>";
         }
     } catch (err) {
-        bubble.innerHTML = "<p>❌ Network error. Make sure the server is running.</p>";
+        bubble.innerHTML = "<p>❌ Could not reach the server. Please try again in a minute.</p>";
     }
 
     finishStreaming();
@@ -169,8 +186,9 @@ async function sendMessage(message) {
 
 function finishStreaming() {
     isStreaming = false;
-    chatInput.disabled = false;
-    sendBtn.disabled = false;
+    // Stay locked if the resume was removed while the answer was arriving
+    chatInput.disabled = !resumeText;
+    sendBtn.disabled = !resumeText;
     chatInput.focus();
 }
 
@@ -192,7 +210,7 @@ function addBotMessage(text) {
     div.className = "message bot-message";
     div.innerHTML = `
         <div class="message-avatar">🤖</div>
-        <div class="message-bubble"><p>${text}</p></div>
+        <div class="message-bubble"><p>${escapeHtml(text)}</p></div>
     `;
     chatMessages.appendChild(div);
     scrollToBottom();
@@ -209,14 +227,29 @@ function escapeHtml(str) {
 }
 
 function formatText(text) {
-    // Bold: **text**
-    text = text.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-    // Bullet points: lines starting with - or *
-    text = text.replace(/^[\-\*]\s+(.+)$/gm, "<li>$1</li>");
-    if (text.includes("<li>")) {
-        text = text.replace(/(<li>.*<\/li>)/gs, "<ul>$1</ul>");
+    // Escape first, so nothing in a resume or an answer can run as code on this page
+    const lines = escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .split("\n");
+
+    let html = "";
+    let inList = false;
+
+    for (const line of lines) {
+        const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
+        if (bullet) {
+            if (!inList) html += "<ul>";
+            inList = true;
+            html += `<li>${bullet[1]}</li>`;
+        } else if (inList && !line.trim()) {
+            continue; // blank line between bullets
+        } else {
+            if (inList) html += "</ul>";
+            inList = false;
+            html += line + "<br>";
+        }
     }
-    // Line breaks
-    text = text.replace(/\n/g, "<br>");
-    return text;
+    if (inList) html += "</ul>";
+
+    return html.replace(/(<br>)+$/, "");
 }
