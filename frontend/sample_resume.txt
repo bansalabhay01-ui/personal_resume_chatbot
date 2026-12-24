@@ -1,0 +1,43 @@
+ABHAY BANSAL
+Mathura, Uttar Pradesh, India
+LinkedIn: https://www.linkedin.com/in/abhay-bansal-47aa7835a
+GitHub: https://github.com/bansalabhay01-ui
+LeetCode: https://leetcode.com/u/abhay_bansal05
+
+SUMMARY
+Final-year B.Tech Computer Science student who builds GenAI apps in Python (LLM chatbots, RAG pipelines, LangGraph agents) and measures how well they work. Implemented and evaluated the GenAI layer of LeadOps, a live AI lead-qualification platform for a national-level hackathon. Seeking GenAI or Software Engineer roles.
+
+EDUCATION
+GLA University, Mathura | Bachelor of Technology in Computer Science | 2023 - 2027
+
+TECHNICAL SKILLS
+- Languages: Python, Java, SQL
+- GenAI: LLM APIs (Groq, Claude), Prompt Engineering, Retrieval-Augmented Generation (RAG), LangChain, LangGraph, FAISS, Hugging Face Embeddings
+- Backend & Tools: FastAPI, REST APIs, Streamlit, MySQL, Pytest, Git, GitHub
+- CS Fundamentals: Data Structures & Algorithms, Object-Oriented Programming, DBMS
+
+PROJECTS
+LeadOps: AI Lead Qualification for Real-Estate Websites (Nov 2026 - Present)
+Live demo: https://leadops-henna.vercel.app/ | GitHub: https://github.com/bansalabhay01-ui/Real_Estate
+Python, FastAPI, LangGraph, LLM APIs (Claude, Groq), Pytest
+- Building, in a team of 3 for a national-level hackathon, a platform that scores every visitor to a property website, filters out bots and junk leads, and shows the sales team each label with its reasons on a live dashboard.
+- Implemented the GenAI layer: a LangGraph assistant (English, Hindi, Hinglish, Marathi) that answers from listings and brochures, calculates EMIs, books site visits and extracts budget, BHK and city as validated JSON.
+- Used the LLM to classify each visitor as buyer, investor, tenant, broker or spam; masked phone numbers and emails before every LLM call, and added rule-based fallbacks so the assistant keeps working if the LLM fails.
+- Evaluated the GenAI output with 80+ pytest cases (4 languages, extraction, PII masking, LLM failures); the full platform also caught 15/15 runs by 3 automated attack bots.
+
+AI Resume Chatbot (Sep 2026)
+Live demo: https://resume-ai-chatbot-e39p.onrender.com/ | GitHub: https://github.com/bansalabhay01-ui/personal_resume_chatbot
+Python, FastAPI, Groq API, Render
+- Built a chatbot where recruiters upload a resume (PDF/DOCX) and ask questions about the candidate; answers stream word by word and start in about 0.7 s.
+- Wrote a strict system prompt so answers come only from the resume: in a 20-question test it answered 15/15 resume questions correctly and refused 5/5 off-topic ones.
+- Extracted text from uploads with PyPDF and python-docx, and deployed the app on Render.
+
+YouTube ChatApp: RAG Chatbot for YouTube Videos
+Python, LangChain, FAISS, Hugging Face, Streamlit
+- Built a chatbot that answers questions about any YouTube video: it fetches the transcript with the YouTube Transcript API and answers using Retrieval-Augmented Generation.
+- Split transcripts into chunks, turned them into Hugging Face embeddings, and used FAISS to find the most relevant chunks for each question; built the UI in Streamlit.
+
+ACHIEVEMENTS & LEADERSHIP
+- LeetCode: Solved 280+ data structures and algorithms problems in Java, including 75+ Medium and Hard.
+- 3rd Place, JOVAC Competition (university level): Built a Lost & Found mobile app in Flutter where students can report lost items, search for them and get notifications.
+- Coordinator, Chess Club, GLA University: Organized inter-college events and mentored members; secured multiple podium finishes in inter-college tournaments.
