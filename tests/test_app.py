@@ -9,9 +9,11 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx2
 import pytest
 from docx import Document
 from fastapi.testclient import TestClient
+from groq import RateLimitError
 
 ROOT = Path(__file__).resolve().parent.parent
 os.environ.setdefault("GROQ_API_KEY", "test-key")
@@ -22,18 +24,32 @@ import app as chatbot  # noqa: E402
 client = TestClient(chatbot.app)
 
 
+def rate_limit(seconds):
+    request = httpx2.Request("POST", "https://api.groq.com")
+    response = httpx2.Response(429, headers={"retry-after": str(seconds)}, request=request)
+    return RateLimitError("limit reached", response=response, body=None)
+
+
 class FakeGroq:
     """Remembers what the app sends to the AI and streams back a fixed answer."""
 
     def __init__(self):
         self.calls = []
+        self.models = []
         self.error = None
+        self.limited = {}  # model name -> seconds to wait
         self.chat = SimpleNamespace(completions=self)
+
+    def with_options(self, **kwargs):
+        return self
 
     def create(self, **kwargs):
         self.calls.append(kwargs["messages"])
+        self.models.append(kwargs["model"])
         if self.error:
             raise self.error
+        if kwargs["model"] in self.limited:
+            raise rate_limit(self.limited[kwargs["model"]])
         return [SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=t))]) for t in ("Hello ", "there")]
 
 
@@ -41,6 +57,7 @@ class FakeGroq:
 def groq(monkeypatch):
     fake = FakeGroq()
     monkeypatch.setattr(chatbot, "client", fake)
+    monkeypatch.setattr(chatbot, "sample_answers", {})
     return fake
 
 
@@ -122,6 +139,32 @@ def test_very_long_question_is_refused(groq):
     response = client.post("/chat", json={"message": "x" * 1001, "resume_text": "Asha"})
     assert response.status_code == 400
     assert groq.calls == []
+
+
+# ----- Groq limits -----
+
+def test_smaller_model_steps_in_when_the_main_one_is_at_its_limit(groq):
+    groq.limited = {chatbot.MODELS[0]: 5}
+    assert ask(message="Hi", resume_text="Asha")[0] == {"token": "Hello "}
+    assert groq.models == chatbot.MODELS
+
+
+@pytest.mark.parametrize("seconds, message", [(5, "try again in a minute"), (3600, "come back tomorrow")])
+def test_limit_message_depends_on_the_wait(groq, seconds, message):
+    groq.limited = {name: seconds for name in chatbot.MODELS}
+    assert message in ask(message="Hi", resume_text="Asha")[0]["error"]
+
+
+def test_only_answers_about_the_sample_resume_are_reused(groq):
+    first = ask(message="Top skills?", resume_text=chatbot.SAMPLE_RESUME)
+    second = ask(message="top skills?", resume_text=chatbot.SAMPLE_RESUME)
+    assert len(groq.calls) == 1
+    assert "".join(e["token"] for e in first) == "".join(e["token"] for e in second)
+
+    ask(message="Top skills?", resume_text="A visitor's own resume")
+    ask(message="Top skills?", resume_text="A visitor's own resume")
+    assert len(groq.calls) == 3
+    assert len(chatbot.sample_answers) == 1
 
 
 # ----- Sample resume -----
