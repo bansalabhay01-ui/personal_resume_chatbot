@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
-from groq import Groq
+from groq import Groq, RateLimitError
 from pypdf import PdfReader
 from docx import Document
 import json
@@ -36,8 +36,10 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
-# In-memory store for resume text (per session — simple approach)
-resume_store = {"text": None}
+# Limits that stop one visitor from overloading the app
+MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_RESUME_CHARS = 40000
+MAX_MESSAGE_CHARS = 1000
 
 SYSTEM_PROMPT = """You are a professional AI assistant embedded in a portfolio website.
 Your ONLY job is to answer questions about the candidate based on their resume.
@@ -82,11 +84,14 @@ def extract_docx_text(file_bytes: bytes) -> str:
 
 @app.get("/")
 async def serve_index():
-    return FileResponse(str(FRONTEND_DIR / "index.html"))
+    # no-cache makes browsers check for a new version of the page on every visit
+    return FileResponse(str(FRONTEND_DIR / "index.html"), headers={"Cache-Control": "no-cache"})
 
 
+# The server does not store resumes. It returns the text to the visitor's own browser tab,
+# which sends it back with each question, so visitors can never see each other's resumes.
 @app.post("/upload")
-async def upload_resume(file: UploadFile = File(...)):
+def upload_resume(file: UploadFile = File(...)):
     if not file.filename:
         return JSONResponse({"error": "No file provided"}, status_code=400)
 
@@ -94,29 +99,53 @@ async def upload_resume(file: UploadFile = File(...)):
     if ext not in [".pdf", ".docx"]:
         return JSONResponse({"error": "Only PDF and DOCX files are supported"}, status_code=400)
 
-    file_bytes = await file.read()
+    file_bytes = file.file.read(MAX_FILE_BYTES + 1)
+    if len(file_bytes) > MAX_FILE_BYTES:
+        return JSONResponse({"error": "This file is too large. The limit is 5 MB."}, status_code=413)
 
-    if ext == ".pdf":
-        text = extract_pdf_text(file_bytes)
-    else:
-        text = extract_docx_text(file_bytes)
+    try:
+        if ext == ".pdf":
+            text = extract_pdf_text(file_bytes)
+        else:
+            text = extract_docx_text(file_bytes)
+    except Exception as e:
+        print(f"Could not read upload: {e}", file=sys.stderr)
+        return JSONResponse({"error": "Could not read this file. It may be damaged or password-protected."}, status_code=400)
 
     if not text.strip():
-        return JSONResponse({"error": "Could not extract text from the file"}, status_code=400)
+        return JSONResponse({"error": "Could not find any text in this file. Scanned images are not supported."}, status_code=400)
 
-    resume_store["text"] = text
-    return {"message": "Resume uploaded successfully", "filename": file.filename}
+    if len(text) > MAX_RESUME_CHARS:
+        return JSONResponse({"error": "This file has too much text for a resume. Please upload a shorter one."}, status_code=400)
+
+    return {"message": "Resume uploaded successfully", "filename": file.filename, "resume_text": text}
+
+
+def error_event(message: str) -> str:
+    return f"data: {json.dumps({'error': message})}\n\n"
 
 
 @app.post("/chat")
 async def chat(request: Request):
-    body = await request.json()
-    user_message = body.get("message", "").strip()
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+
+    user_message = str(body.get("message") or "").strip()
+    resume_text = str(body.get("resume_text") or "").strip()
 
     if not user_message:
         return JSONResponse({"error": "Empty message"}, status_code=400)
+    if len(user_message) > MAX_MESSAGE_CHARS:
+        return JSONResponse({"error": f"Please keep your question under {MAX_MESSAGE_CHARS} characters."}, status_code=400)
+    if not resume_text:
+        return JSONResponse({"error": "No resume found. Please refresh the page and upload it again."}, status_code=400)
+    if len(resume_text) > MAX_RESUME_CHARS:
+        return JSONResponse({"error": "The resume text is too long."}, status_code=400)
 
-    resume_text = resume_store.get("text") or "No resume uploaded yet."
     system_content = SYSTEM_PROMPT.format(resume_text=resume_text)
 
     messages = [
@@ -125,17 +154,22 @@ async def chat(request: Request):
     ]
 
     def generate():
-        stream = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            temperature=0.3,
-            max_tokens=1024,
-            stream=True
-        )
-        for chunk in stream:
-            delta = chunk.choices[0].delta
-            if delta.content:
-                yield f"data: {json.dumps({'token': delta.content})}\n\n"
+        try:
+            stream = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=0.3,
+                max_tokens=1024,
+                stream=True
+            )
+            for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield f"data: {json.dumps({'token': chunk.choices[0].delta.content})}\n\n"
+        except RateLimitError:
+            yield error_event("Too many people are using the demo right now. Please try again in a minute.")
+        except Exception as e:
+            print(f"Chat error: {e}", file=sys.stderr)
+            yield error_event("The AI service did not respond. Please try again.")
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(generate(), media_type="text/event-stream")
